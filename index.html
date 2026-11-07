@@ -665,400 +665,70 @@
     updateClock();
 
     /****************************************
-     * YEAR‑ROUND PRAYER SCHEDULE (Editable)
+     * PRAYER TIMES (Aladhan API)
      ****************************************/
 
-    const PRAYER_SCHEDULE = [
-      /* JANUARY (31 days) */
-      { month:1, from:"01-01", to:"01-07",
-  fajr:"06:29", iq_fajr:"06:41",
-  dhuhr:"12:43", iq_dhuhr:"12:58",
-  asr:"15:25", iq_asr:"15:40",
-  maghrib:"17:43", iq_maghrib:"17:45",
-  isha:"18:57", iq_isha:"19:12"
-},
-     { month:1, from:"01-08", to:"01-14",
-  fajr:"06:29", iq_fajr:"06:41",
-  dhuhr:"12:46", iq_dhuhr:"13:01",
-  asr:"15:31", iq_asr:"15:46",
-  maghrib:"17:50", iq_maghrib:"17:52",
-  isha:"19:03", iq_isha:"19:18"
-},
-      { month:1, from:"01-15", to:"01-21",
-  fajr:"06:29", iq_fajr:"06:39",
-  dhuhr:"12:48", iq_dhuhr:"13:03",
-  asr:"15:37", iq_asr:"15:52",
-  maghrib:"17:57", iq_maghrib:"17:59",
-  isha:"19:09", iq_isha:"19:24"
-},
-      { month:1, from:"01-22", to:"01-31",
-  fajr:"06:28", iq_fajr:"06:39",
-  dhuhr:"12:50", iq_dhuhr:"13:05",
-  asr:"15:46", iq_asr:"16:01",
-  maghrib:"18:07", iq_maghrib:"18:09",
-  isha:"19:18", iq_isha:"19:33"
-},
+    // Masjid location: 1996 S Stone Mountain Lithonia Rd, Lithonia, GA 30058
+    const MASJID_LATITUDE = 33.7459;
+    const MASJID_LONGITUDE = -84.1329;
+    // Asr: 0 = Shafi'i/standard, 1 = Hanafi
+    const ASR_SCHOOL = 0;
 
-      /* FEBRUARY (29 days for safety, works for 28 too) */
-      { month:2, from:"02-01", to:"02-07",
-  fajr:"06:23", iq_fajr:"06:33",
-  dhuhr:"12:51", iq_dhuhr:"13:06",
-  asr:"15:51", iq_asr:"16:06",
-  maghrib:"18:14", iq_maghrib:"18:16",
-  isha:"19:24", iq_isha:"19:39"
-},
-      { month:2, from:"02-08", to:"02-14",
-  fajr:"06:18", iq_fajr:"06:27",
-  dhuhr:"12:51", iq_dhuhr:"13:06",
-  asr:"15:56", iq_asr:"16:11",
-  maghrib:"18:20", iq_maghrib:"18:22",
-  isha:"19:30", iq_isha:"19:45"
-},
-      { month:2, from:"02-15", to:"02-21",
-  fajr:"06:12", iq_fajr:"06:21",
-  dhuhr:"12:51", iq_dhuhr:"13:06",
-  asr:"16:00", iq_asr:"16:15",
-  maghrib:"18:26", iq_maghrib:"18:28",
-  isha:"19:35", iq_isha:"19:50"
-},
-      { month:2, from:"02-22", to:"02-29",
-  fajr:"06:05", iq_fajr:"06:13",
-  dhuhr:"12:51", iq_dhuhr:"13:06",
-  asr:"16:05", iq_asr:"16:20",
-  maghrib:"18:33", iq_maghrib:"18:35",
-  isha:"19:42", iq_isha:"19:57"
-},
+    // Iqamah = adhan + these minutes
+    const IQAMAH_OFFSETS = { Fajr: 9, Dhuhr: 15, Asr: 15, Maghrib: 2, Isha: 15 };
+    // Round iqamah UP to the nearest N minutes (0 = no rounding)
+    const ROUND_IQAMAH_TO = 0;
 
-      /* MARCH (31 days) */
-{ month:3, from:"03-01", to:"03-07",
-  fajr:"05:56", iq_fajr:"06:04",
-  dhuhr:"12:49", iq_dhuhr:"13:04",
-  asr:"16:08", iq_asr:"16:23",
-  maghrib:"18:38", iq_maghrib:"18:40",
-  isha:"19:47", iq_isha:"20:02"
-},
+    // "06:52" + 9 -> "07:01"
+    function addMinutes(timeStr, mins) {
+      const [h, m] = timeStr.split(":").map(Number);
+      let total = h * 60 + m + mins;
+      if (ROUND_IQAMAH_TO > 0) total = Math.ceil(total / ROUND_IQAMAH_TO) * ROUND_IQAMAH_TO;
+      total = ((total % 1440) + 1440) % 1440;
+      return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    }
 
-{ month:3, from:"03-08", to:"03-14",
-  fajr:"06:47", iq_fajr:"06:55",
-  dhuhr:"13:48", iq_dhuhr:"14:03",
-  asr:"17:10", iq_asr:"17:25",
-  maghrib:"19:45", iq_maghrib:"19:47",
-  isha:"20:53", iq_isha:"21:08"
-},
+    // Date -> "DD-MM-YYYY" (format the API expects)
+    function dateKey(d) {
+      return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
+    }
 
-{ month:3, from:"03-15", to:"03-21",
-  fajr:"06:38", iq_fajr:"06:46",
-  dhuhr:"13:46", iq_dhuhr:"14:01",
-  asr:"17:12", iq_asr:"17:27",
-  maghrib:"19:50", iq_maghrib:"19:52",
-  isha:"20:59", iq_isha:"21:14"
-},
+    // Fetch adhan times for a date. Cached per day so the screen keeps working if the internet drops.
+    async function fetchAdhanTimes(dateObj) {
+      const key = dateKey(dateObj);
+      const cacheKey = `prayer-times-${key}-${MASJID_LATITUDE},${MASJID_LONGITUDE}-${CALC_METHOD}-${ASR_SCHOOL}`;
 
-{ month:3, from:"03-22", to:"03-31",
-  fajr:"06:28", iq_fajr:"06:37",
-  dhuhr:"13:44", iq_dhuhr:"13:59",
-  asr:"17:14", iq_asr:"17:29",
-  maghrib:"19:57", iq_maghrib:"19:59",
-  isha:"21:07", iq_isha:"21:22"
-},
+      try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) return JSON.parse(cached);
+      } catch (e) { /* storage unavailable; just fetch */ }
 
-      /* APRIL (30 days) */
-{ month:4, from:"04-01", to:"04-07",
-  fajr:"06:14", iq_fajr:"06:23",
-  dhuhr:"13:41", iq_dhuhr:"13:56",
-  asr:"17:15", iq_asr:"17:30",
-  maghrib:"20:03", iq_maghrib:"20:05",
-  isha:"21:13", iq_isha:"21:28"
-},
+      const url = `https://api.aladhan.com/v1/timings/${key}` +
+        `?latitude=${MASJID_LATITUDE}&longitude=${MASJID_LONGITUDE}` +
+        `&method=${CALC_METHOD}&school=${ASR_SCHOOL}`;
 
-{ month:4, from:"04-08", to:"04-14",
-  fajr:"06:03", iq_fajr:"06:14",
-  dhuhr:"13:39", iq_dhuhr:"13:54",
-  asr:"17:16", iq_asr:"17:31",
-  maghrib:"20:08", iq_maghrib:"20:10",
-  isha:"21:20", iq_isha:"21:35"
-},
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Prayer API error ${res.status}`);
+      const json = await res.json();
+      if (json.code !== 200 || !json.data || !json.data.timings) {
+        throw new Error("Unexpected prayer API response");
+      }
 
-{ month:4, from:"04-15", to:"04-21",
-  fajr:"05:53", iq_fajr:"06:05",
-  dhuhr:"13:37", iq_dhuhr:"13:52",
-  asr:"17:16", iq_asr:"17:31",
-  maghrib:"20:13", iq_maghrib:"20:15",
-  isha:"21:26", iq_isha:"21:41"
-},
+      const times = {};
+      ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].forEach((name) => {
+        // Keep "HH:MM" only (API may append a timezone like " (EST)")
+        times[name] = String(json.data.timings[name]).slice(0, 5);
+      });
 
-{ month:4, from:"04-22", to:"04-30",
-  fajr:"05:44", iq_fajr:"05:57",
-  dhuhr:"13:35", iq_dhuhr:"13:50",
-  asr:"17:16", iq_asr:"17:31",
-  maghrib:"20:20", iq_maghrib:"20:22",
-  isha:"21:35", iq_isha:"21:50"
-},
+      try {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith("prayer-times-") && !k.includes(key))
+          .forEach((k) => localStorage.removeItem(k));
+        localStorage.setItem(cacheKey, JSON.stringify(times));
+      } catch (e) { /* ignore */ }
 
-      /* MAY (31 days) */
-{ month:5, from:"05-01", to:"05-07",
-  fajr:"05:32", iq_fajr:"05:47",
-  dhuhr:"13:34", iq_dhuhr:"13:49",
-  asr:"17:17", iq_asr:"17:32",
-  maghrib:"20:25", iq_maghrib:"20:27",
-  isha:"21:42", iq_isha:"21:57"
-},
-
-{ month:5, from:"05-08", to:"05-14",
-  fajr:"05:24", iq_fajr:"05:41",
-  dhuhr:"13:34", iq_dhuhr:"13:49",
-  asr:"17:17", iq_asr:"17:32",
-  maghrib:"20:31", iq_maghrib:"20:33",
-  isha:"21:49", iq_isha:"22:04"
-},
-
-{ month:5, from:"05-15", to:"05-21",
-  fajr:"05:17", iq_fajr:"05:35",
-  dhuhr:"13:34", iq_dhuhr:"13:49",
-  asr:"17:18", iq_asr:"17:33",
-  maghrib:"20:36", iq_maghrib:"20:38",
-  isha:"21:56", iq_isha:"22:11"
-},
-
-{ month:5, from:"05-22", to:"05-31",
-  fajr:"05:11", iq_fajr:"05:31",
-  dhuhr:"13:35", iq_dhuhr:"13:50",
-  asr:"17:19", iq_asr:"17:34",
-  maghrib:"20:42", iq_maghrib:"20:44",
-  isha:"22:04", iq_isha:"22:19"
-},
-
-      /* JUNE (30 days) */
-{ month:6, from:"06-01", to:"06-07",
-  fajr:"05:05", iq_fajr:"05:27",
-  dhuhr:"13:36", iq_dhuhr:"13:51",
-  asr:"17:20", iq_asr:"17:35",
-  maghrib:"20:46", iq_maghrib:"20:48",
-  isha:"22:09", iq_isha:"22:24"
-},
-
-{ month:6, from:"06-08", to:"06-14",
-  fajr:"05:03", iq_fajr:"05:25",
-  dhuhr:"13:37", iq_dhuhr:"13:52",
-  asr:"17:22", iq_asr:"17:37",
-  maghrib:"20:49", iq_maghrib:"20:51",
-  isha:"22:12", iq_isha:"22:27"
-},
-
-{ month:6, from:"06-15", to:"06-21",
-  fajr:"05:03", iq_fajr:"05:26",
-  dhuhr:"13:39", iq_dhuhr:"13:54",
-  asr:"17:23", iq_asr:"17:38",
-  maghrib:"20:51", iq_maghrib:"20:53",
-  isha:"22:15", iq_isha:"22:30"
-},
-
-{ month:6, from:"06-22", to:"06-30",
-  fajr:"05:07", iq_fajr:"05:29",
-  dhuhr:"13:41", iq_dhuhr:"13:56",
-  asr:"17:25", iq_asr:"17:40",
-  maghrib:"20:52", iq_maghrib:"20:54",
-  isha:"22:15", iq_isha:"22:30"
-},
-
-      /* JULY (31 days) */
-{ month:7, from:"07-01", to:"07-07",
-  fajr:"05:11", iq_fajr:"05:32",
-  dhuhr:"13:42", iq_dhuhr:"13:57",
-  asr:"17:27", iq_asr:"17:42",
-  maghrib:"20:51", iq_maghrib:"20:53",
-  isha:"22:15", iq_isha:"22:30"
-},
-
-{ month:7, from:"07-08", to:"07-14",
-  fajr:"05:17", iq_fajr:"05:36",
-  dhuhr:"13:43", iq_dhuhr:"13:58",
-  asr:"17:27", iq_asr:"17:42",
-  maghrib:"20:50", iq_maghrib:"20:52",
-  isha:"22:12", iq_isha:"22:27"
-},
-
-{ month:7, from:"07-15", to:"07-21",
-  fajr:"05:23", iq_fajr:"05:41",
-  dhuhr:"13:44", iq_dhuhr:"13:59",
-  asr:"17:28", iq_asr:"17:43",
-  maghrib:"20:48", iq_maghrib:"20:50",
-  isha:"22:09", iq_isha:"22:24"
-},
-
-{ month:7, from:"07-22", to:"07-31",
-  fajr:"05:32", iq_fajr:"05:48",
-  dhuhr:"13:44", iq_dhuhr:"13:59",
-  asr:"17:28", iq_asr:"17:43",
-  maghrib:"20:44", iq_maghrib:"20:46",
-  isha:"22:04", iq_isha:"22:19"
-},
-
-      /* AUGUST (31 days) */
-{ month:8, from:"08-01", to:"08-07",
-  fajr:"05:39", iq_fajr:"05:53",
-  dhuhr:"13:43", iq_dhuhr:"13:58",
-  asr:"17:27", iq_asr:"17:42",
-  maghrib:"20:37", iq_maghrib:"20:39",
-  isha:"21:47", iq_isha:"22:02"
-},
-
-{ month:8, from:"08-08", to:"08-14",
-  fajr:"05:45", iq_fajr:"05:58",
-  dhuhr:"13:43", iq_dhuhr:"13:58",
-  asr:"17:25", iq_asr:"17:40",
-  maghrib:"20:30", iq_maghrib:"20:32",
-  isha:"21:46", iq_isha:"22:01"
-},
-
-{ month:8, from:"08-15", to:"08-21",
-  fajr:"05:52", iq_fajr:"06:03",
-  dhuhr:"13:41", iq_dhuhr:"13:56",
-  asr:"17:23", iq_asr:"17:38",
-  maghrib:"20:23", iq_maghrib:"20:25",
-  isha:"21:37", iq_isha:"21:52"
-},
-
-{ month:8, from:"08-22", to:"08-31",
-  fajr:"06:00", iq_fajr:"06:10",
-  dhuhr:"13:40", iq_dhuhr:"13:55",
-  asr:"17:19", iq_asr:"17:34",
-  maghrib:"20:15", iq_maghrib:"20:17",
-  isha:"21:27", iq_isha:"21:42"
-},
-
-      /* SEPTEMBER (30 days) */
-{ month:9, from:"09-01", to:"09-07",
-  fajr:"06:06", iq_fajr:"06:14",
-  dhuhr:"13:37", iq_dhuhr:"13:52",
-  asr:"17:13", iq_asr:"17:28",
-  maghrib:"20:02", iq_maghrib:"20:04",
-  isha:"21:12", iq_isha:"21:27"
-},
-
-{ month:9, from:"09-08", to:"09-14",
-  fajr:"06:12", iq_fajr:"06:19",
-  dhuhr:"13:35", iq_dhuhr:"13:50",
-  asr:"17:08", iq_asr:"17:23",
-  maghrib:"19:53", iq_maghrib:"19:55",
-  isha:"21:02", iq_isha:"21:17"
-},
-
-{ month:9, from:"09-15", to:"09-21",
-  fajr:"06:17", iq_fajr:"06:24",
-  dhuhr:"13:32", iq_dhuhr:"13:47",
-  asr:"17:03", iq_asr:"17:18",
-  maghrib:"19:43", iq_maghrib:"19:45",
-  isha:"20:52", iq_isha:"21:07"
-},
-
-{ month:9, from:"09-22", to:"09-30",
-  fajr:"06:23", iq_fajr:"06:30",
-  dhuhr:"13:30", iq_dhuhr:"13:45",
-  asr:"16:56", iq_asr:"17:11",
-  maghrib:"19:33", iq_maghrib:"19:35",
-  isha:"20:41", iq_isha:"20:56"
-},
-
-      /* OCTOBER (31 days) */
-{ month:10, from:"10-01", to:"10-07",
-  fajr:"06:29", iq_fajr:"06:35",
-  dhuhr:"13:27", iq_dhuhr:"13:42",
-  asr:"16:48", iq_asr:"17:03",
-  maghrib:"19:21", iq_maghrib:"19:23",
-  isha:"20:29", iq_isha:"20:44"
-},
-
-{ month:10, from:"10-08", to:"10-14",
-  fajr:"06:34", iq_fajr:"06:40",
-  dhuhr:"13:24", iq_dhuhr:"13:39",
-  asr:"16:42", iq_asr:"16:57",
-  maghrib:"19:12", iq_maghrib:"19:14",
-  isha:"20:20", iq_isha:"20:35"
-},
-
-{ month:10, from:"10-15", to:"10-21",
-  fajr:"06:39", iq_fajr:"06:46",
-  dhuhr:"13:23", iq_dhuhr:"13:38",
-  asr:"16:35", iq_asr:"16:50",
-  maghrib:"19:03", iq_maghrib:"19:05",
-  isha:"20:11", iq_isha:"20:26"
-},
-
-{ month:10, from:"10-22", to:"10-31",
-  fajr:"06:46", iq_fajr:"06:54",
-  dhuhr:"13:21", iq_dhuhr:"13:36",
-  asr:"16:29", iq_asr:"16:44",
-  maghrib:"18:55", iq_maghrib:"18:57",
-  isha:"20:03", iq_isha:"20:18"
-},
-
-      /* NOVEMBER (30 days) */
-{ month:11, from:"11-01", to:"11-07",
-  fajr:"06:52", iq_fajr:"07:01",
-  dhuhr:"13:21", iq_dhuhr:"13:36",
-  asr:"16:21", iq_asr:"16:36",
-  maghrib:"18:44", iq_maghrib:"18:46",
-  isha:"19:54", iq_isha:"20:09"
-},
-
-{ month:11, from:"11-08", to:"11-14",
-  fajr:"05:58", iq_fajr:"06:07",
-  dhuhr:"12:32", iq_dhuhr:"12:37",
-  asr:"15:17", iq_asr:"15:32",
-  maghrib:"17:38", iq_maghrib:"17:40",
-  isha:"18:49", iq_isha:"19:04"
-},
-
-{ month:11, from:"11-15", to:"11-21",
-  fajr:"06:03", iq_fajr:"06:14",
-  dhuhr:"12:23", iq_dhuhr:"12:38",
-  asr:"15:13", iq_asr:"15:28",
-  maghrib:"17:34", iq_maghrib:"17:36",
-  isha:"18:45", iq_isha:"19:00"
-},
-
-{ month:11, from:"11-22", to:"11-30",
-  fajr:"06:10", iq_fajr:"06:22",
-  dhuhr:"12:26", iq_dhuhr:"12:41",
-  asr:"15:11", iq_asr:"15:26",
-  maghrib:"17:31", iq_maghrib:"17:33",
-  isha:"18:42", iq_isha:"18:57"
-},
-
-      /* DECEMBER (31 days) */
-{ month:12, from:"12-01", to:"12-07",
-  fajr:"06:16", iq_fajr:"06:28",
-  dhuhr:"12:29", iq_dhuhr:"12:44",
-  asr:"15:10", iq_asr:"15:25",
-  maghrib:"17:29", iq_maghrib:"17:31",
-  isha:"18:42", iq_isha:"18:57"
-},
-
-{ month:12, from:"12-08", to:"12-14",
-  fajr:"06:20", iq_fajr:"06:33",
-  dhuhr:"12:32", iq_dhuhr:"12:47",
-  asr:"15:12", iq_asr:"15:27",
-  maghrib:"17:30", iq_maghrib:"17:32",
-  isha:"18:44", iq_isha:"18:59"
-},
-
-{ month:12, from:"12-15", to:"12-21",
-  fajr:"06:24", iq_fajr:"06:37",
-  dhuhr:"12:35", iq_dhuhr:"12:50",
-  asr:"15:15", iq_asr:"15:30",
-  maghrib:"17:33", iq_maghrib:"17:35",
-  isha:"18:47", iq_isha:"19:02"
-},
-
-{ month:12, from:"12-22", to:"12-31",
-  fajr:"06:27", iq_fajr:"06:40",
-  dhuhr:"12:40", iq_dhuhr:"12:55",
-  asr:"15:20", iq_asr:"15:35",
-  maghrib:"17:39", iq_maghrib:"17:41",
-  isha:"18:52", iq_isha:"19:07"
-}
-    ];
+      return times;
+    }
 
     // Convert "HH:MM" (24‑hour) → "h:MM AM/PM"
     function to12Hour(timeStr) {
@@ -1105,33 +775,37 @@
 
 
     let prayerSchedule = []; // Will store today's prayers as Date objects
+    let loadedDay = null;    // Which day's times are on screen
 
     async function loadPrayerTimes() {
       const methodText = document.getElementById("methodText");
       const listEl = document.getElementById("prayerList");
 
-      methodText.textContent = "";
-      listEl.innerHTML = "";
-
       const now = new Date();
-      const mm = now.getMonth() + 1;
-      const dd = now.getDate();
 
-      const key = `${String(mm).padStart(2,"0")}-${String(dd).padStart(2,"0")}`;
-      const todayEntry = PRAYER_SCHEDULE.find(e => key >= e.from && key <= e.to);
-
-      if (!todayEntry) {
-        listEl.innerHTML = "<div style='color:red;'>No schedule entry found.</div>";
+      let todayTimes;
+      try {
+        todayTimes = await fetchAdhanTimes(now);
+      } catch (e) {
+        console.error(e);
+        // Keep whatever is already on screen; retry in a minute
+        if (!prayerSchedule.length) {
+          listEl.innerHTML = "<div style='color:red;'>Prayer times unavailable. Retrying...</div>";
+        }
+        setTimeout(loadPrayerTimes, 60 * 1000);
         return;
       }
+
+      methodText.textContent = "";
+      listEl.innerHTML = "";
+      loadedDay = dateKey(now);
 
       const prayersToShow = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
       prayerSchedule = [];
 
       prayersToShow.forEach((name) => {
-        const adhanStr = todayEntry[name.toLowerCase()] || "";
-        const iqKey = "iq_" + name.toLowerCase();
-        const iqamahStr = todayEntry[iqKey] || "";
+        const adhanStr = todayTimes[name] || "";
+        const iqamahStr = adhanStr ? addMinutes(adhanStr, IQAMAH_OFFSETS[name] || 0) : "";
 
         // Use iqamah time as the base (actual prayer time). If missing, fall back to adhan.
         const baseStr = iqamahStr || adhanStr;
@@ -1192,6 +866,12 @@
     }
 
     function updateNextPrayerHighlight() {
+  // New day? Load the new day's times.
+  if (loadedDay && loadedDay !== dateKey(new Date())) {
+    loadedDay = null;
+    loadPrayerTimes();
+    return;
+  }
   if (!prayerSchedule || prayerSchedule.length === 0) return;
 
   const now = new Date();
