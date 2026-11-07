@@ -751,8 +751,6 @@
       // Friday override:
       // Main row time (iqamah/base) = Jumu'ah Khutbah at 1:45 PM
       const iqamahStr = "13:45";
-      // Secondary line = Salah at 2:20 PM
-      const khutbahStr = "14:20";
 
       // Build a new Date for 2:30 PM today (used for next-prayer detection + countdown)
       const [h, m] = iqamahStr.split(":").map(Number);
@@ -762,13 +760,12 @@
         ...prayerObj,
         // Internal canonical name stays Dhuhr, but displayName changes
         displayName: "Jumu'ah Khutbah",
-        // Secondary line becomes Salah time (instead of Adhan)
-        secondaryLabel: "Salah",
-        secondaryTimeStr: khutbahStr,
+        // Secondary line becomes a note (instead of an Adhan time)
+        secondaryNote: "Salah begins after khutbah",
         // Base prayer time becomes 1:45 PM (Jumu'ah Khutbah)
         iqamahStr,
-        // Keep adhanStr as the khutbah time so older code paths don't show "Adhan"
-        adhanStr: khutbahStr,
+        // No adhan time shown on Fridays
+        adhanStr: "",
         date: dt
       };
     }
@@ -851,7 +848,9 @@
         const secondaryTimeStr = p.secondaryTimeStr || p.adhanStr || "";
         const secondary12 = secondaryTimeStr ? to12Hour(secondaryTimeStr) : "";
 
-        if (secondary12) {
+        if (p.secondaryNote) {
+          time.innerHTML = `${main12}<br><span class="iqamah-label">${p.secondaryNote}</span>`;
+        } else if (secondary12) {
           time.innerHTML = `${main12}<br><span class="iqamah-label">${secondaryLabel} ${secondary12}</span>`;
         } else {
           time.textContent = main12;
@@ -938,7 +937,9 @@
     const secondaryTimeStr = nextPrayer.secondaryTimeStr || nextPrayer.adhanStr || "";
     const secondary12 = secondaryTimeStr ? to12Hour(secondaryTimeStr) : "";
 
-    if (secondary12) {
+    if (nextPrayer.secondaryNote) {
+      nextPanel.innerHTML = `${displayName} at ${main12}<br><span class="iqamah-label">${nextPrayer.secondaryNote}</span>`;
+    } else if (secondary12) {
       nextPanel.innerHTML = `${displayName} at ${main12}<br><span class="iqamah-label">${secondaryLabel} ${secondary12}</span>`;
     } else {
       nextPanel.textContent = `${displayName} at ${main12}`;

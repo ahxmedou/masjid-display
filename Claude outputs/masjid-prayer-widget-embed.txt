@@ -176,7 +176,7 @@
 
     // Friday (Jumu'ah) fixed times, 24h format
     jumuahKhutbah: "13:45", // 1:45 PM
-    jumuahSalah: "14:20"    // 2:20 PM
+    jumuahNote: "Salah begins after khutbah"
   };
 
   const MPW_PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
@@ -311,21 +311,22 @@
     let adhanStr = adhan;
     let iqamahStr = mpwAddMinutes(adhan, c.iqamahOffsets[name] || 0, c.roundIqamahTo);
     let secondaryLabel = "Adhan";
+    let note = "";
 
-    // FRIDAY OVERRIDE: Dhuhr -> Jumu'ah Khutbah (main) + Salah (secondary)
+    // FRIDAY OVERRIDE: Dhuhr -> Jumu'ah Khutbah (main) + note (secondary)
     if (name === "Dhuhr" && mpwIsFriday(dayDate)) {
       displayName = "Jumu'ah Khutbah";
       iqamahStr = c.jumuahKhutbah;
-      adhanStr = c.jumuahSalah;
-      secondaryLabel = "Salah";
+      note = c.jumuahNote;
     }
 
     return {
       name,
       displayName,
-      adhanStr,        // adhan OR Friday: Salah time
+      adhanStr,        // adhan time
       iqamahStr,       // iqamah OR Friday: Khutbah time
-      secondaryLabel,  // "Adhan" or "Salah"
+      secondaryLabel,  // "Adhan"
+      note,            // Friday: text shown instead of the adhan time
       date: mpwBuildDate(dayDate, iqamahStr) // used for next prayer + countdown
     };
   }
@@ -377,7 +378,8 @@
 
       const time = document.createElement("div");
       time.className = "mpw-time";
-      time.innerHTML = `${mpwTo12Hour(p.iqamahStr)}<br><span class="iqamah-label">${p.secondaryLabel} ${mpwTo12Hour(p.adhanStr)}</span>`;
+      const secondary = p.note || `${p.secondaryLabel} ${mpwTo12Hour(p.adhanStr)}`;
+      time.innerHTML = `${mpwTo12Hour(p.iqamahStr)}<br><span class="iqamah-label">${secondary}</span>`;
 
       row.appendChild(label);
       row.appendChild(time);
@@ -431,7 +433,7 @@
       nextLineEl.textContent = `Next: ${next.displayName} at ${mpwTo12Hour(next.iqamahStr)}`;
     }
     if (adhanLineEl) {
-      adhanLineEl.textContent = `${next.secondaryLabel}: ${mpwTo12Hour(next.adhanStr)}`;
+      adhanLineEl.textContent = next.note || `${next.secondaryLabel}: ${mpwTo12Hour(next.adhanStr)}`;
     }
   }
 
